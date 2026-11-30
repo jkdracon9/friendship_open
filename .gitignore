@@ -1,0 +1,7 @@
+node_modules/
+_test_*.png
+__pycache__/
+
+# 배포용 원본 묶음 (저장소에는 out/ 사본만 포함)
+friendship.zip
+/교우관계_시각화.html

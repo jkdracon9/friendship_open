@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>교우관계 시각화</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --panel:#ffffff; --border:#e4e8ef; --text:#1c2230; --muted:#7c8598;
+    --accent:#4f5fe0; --accent2:#7c3aed; --mutual:#22a67a; --oneway:#a4abb8;
+    --danger:#e0554a; --warn:#e8a33d; --shadow:0 8px 28px rgba(30,40,70,0.10);
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo","Segoe UI",sans-serif;background:var(--bg);color:var(--text);}
+  #app{display:flex;flex-direction:column;height:100%;}
+
+  header{
+    padding:14px 22px;background:linear-gradient(135deg,#ffffff 0%,#f7f8ff 100%);
+    border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:relative;z-index:5;
+  }
+  header h1{
+    font-size:17px;margin:0;font-weight:800;white-space:nowrap;
+    background:linear-gradient(120deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .file-btn{
+    display:inline-flex;align-items:center;gap:8px;
+    background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;
+    padding:9px 16px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:700;border:none;
+    box-shadow:0 4px 14px rgba(79,95,224,0.28);transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .file-btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(79,95,224,0.36);}
+  #fileInput{display:none;}
+  #fileName{font-size:12px;color:var(--muted);}
+  #toolbars{display:flex;align-items:center;gap:16px;margin-left:auto;flex-wrap:wrap;}
+  .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .toolbar button{
+    background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 12px;
+    font-size:12.5px;cursor:pointer;color:var(--text);transition:background .15s;
+  }
+  .toolbar button:hover{background:#eef0ff;border-color:#d6d9f5;}
+  .toolbar .tlabel{font-size:11.5px;color:var(--muted);white-space:nowrap;}
+  .layoutSelect{
+    background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 10px;
+    font-size:12.5px;cursor:pointer;color:var(--text);font-family:inherit;
+  }
+  .layoutSelect:hover{background:#eef0ff;border-color:#d6d9f5;}
+  .layoutSelect:focus{outline:2px solid #c9cffb;}
+  #fontSizeRange{width:88px;accent-color:var(--accent);}
+
+  main{flex:1;position:relative;overflow:hidden;}
+  #canvasWrap{position:absolute;inset:0;}
+  canvas{display:block;width:100%;height:100%;cursor:grab;}
+  canvas.dragging{cursor:grabbing;}
+
+  #empty{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:10px;color:var(--muted);text-align:center;padding:20px;
+  }
+  #empty .big{font-size:15px;color:var(--text);font-weight:700;}
+  #empty .small{font-size:12.5px;max-width:460px;line-height:1.7;}
+
+  .card{
+    background:rgba(255,255,255,0.94);backdrop-filter:blur(6px);
+    border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);
+  }
+
+  .panelHeader{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    cursor:move;user-select:none;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--border);
+  }
+  .panelHeader h3{margin:0;font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px;}
+  .panelToggle{
+    background:none;border:none;cursor:pointer;font-size:12px;color:var(--muted);
+    padding:2px 7px;border-radius:6px;line-height:1.4;flex-shrink:0;
+  }
+  .panelToggle:hover{background:#eef0ff;color:var(--accent);}
+  .card.collapsed .panelBody{display:none;}
+  .card.dragging{box-shadow:0 14px 34px rgba(30,40,70,0.22);}
+
+  #legend{
+    position:absolute;left:16px;bottom:78px;padding:10px 14px 12px;font-size:12px;line-height:1.9;
+  }
+  #legend .row{display:flex;align-items:center;gap:8px;}
+  .swatch{width:22px;height:2px;flex-shrink:0;}
+  .swatch.mutual{background:var(--mutual);height:3px;border-radius:2px;}
+  .swatch.oneway{background:var(--oneway);height:2px;}
+  .swatch.dot{width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,#8fa4ff,#4f5fe0);}
+  .swatch.risk{width:13px;height:13px;border-radius:50%;background:#e2584c;}
+  .swatch.ring{width:13px;height:13px;border-radius:50%;border:2px dashed var(--danger);}
+
+  #insight{
+    position:absolute;left:16px;top:16px;width:250px;padding:14px 16px;font-size:12.5px;
+    max-height:calc(100% - 150px);overflow:auto;
+  }
+  #insight .stat-row{display:flex;justify-content:space-between;padding:3px 0;color:var(--muted);}
+  #insight .stat-row b{color:var(--text);font-weight:700;}
+  #insight .divider{height:1px;background:var(--border);margin:10px 0;}
+  #insight .warnTitle{color:var(--danger);font-weight:700;font-size:12px;margin-bottom:4px;display:flex;align-items:center;gap:5px;}
+  #insight .chip{
+    display:inline-block;background:#fdeceb;color:var(--danger);border-radius:6px;
+    padding:2px 7px;margin:2px 3px 0 0;font-size:11.5px;font-weight:600;
+  }
+  #insight .chip.watch{background:#fff4e0;color:#a76a12;}
+  #insight .muted-small{color:var(--muted);font-size:11.5px;}
+
+  #missingBox{
+    position:absolute;left:16px;top:16px;max-width:300px;padding:10px 12px;font-size:12px;
+    color:#7a5c00;line-height:1.6;display:none;background:#fff8e6;border-color:#f0d78c;
+  }
+  #missingBox b{display:block;margin-bottom:4px;}
+
+  #info{
+    position:absolute;right:16px;top:16px;width:260px;padding:16px 18px;font-size:13px;display:none;
+    max-height:calc(100% - 32px);overflow:auto;
+  }
+  #info h3{margin:0;font-size:15px;}
+  #info .badge{display:inline-block;font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:middle;}
+  #info .badge.watch{background:#fdeceb;color:var(--danger);}
+  #info .stat{color:var(--muted);font-size:12px;margin:6px 0 2px;}
+  #info .delta{font-size:12px;font-weight:700;margin-left:4px;}
+  #info .delta.up{color:var(--mutual);}
+  #info .delta.down{color:var(--danger);}
+  #info .delta.flat{color:var(--muted);}
+  #info canvas.spark{width:100%;height:44px;display:block;margin:8px 0 4px;}
+  #info ul{margin:4px 0 10px;padding-left:0;list-style:none;}
+  #info li{font-size:12.5px;padding:2px 0;}
+  #info li.add{color:var(--mutual);}
+  #info li.remove{color:var(--danger);text-decoration:line-through;text-decoration-color:#e0554a80;}
+  #info .label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;margin-top:10px;}
+  #info .closeBtn{position:absolute;top:10px;right:12px;cursor:pointer;color:var(--muted);font-size:14px;background:none;border:none;}
+
+  #timeline{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+    display:flex;align-items:center;gap:8px;padding:8px 10px;
+  }
+  #timeline button.iconBtn{
+    width:30px;height:30px;border-radius:50%;border:none;background:#eef0ff;color:var(--accent);
+    cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;
+  }
+  #timeline button.iconBtn:hover{background:#e0e3ff;}
+  #timeline button.iconBtn.playing{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;}
+  #roundTabs{display:flex;gap:5px;}
+  #roundTabs .tab{
+    border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:600;
+    padding:6px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;
+  }
+  #roundTabs .tab:hover{background:#f0f1f8;}
+  #roundTabs .tab.active{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;}
+
+  #statusBar{
+    position:absolute;left:50%;top:16px;transform:translateX(-50%);
+    background:rgba(20,20,30,0.82);color:#fff;padding:7px 16px;border-radius:20px;font-size:12px;
+    display:none;box-shadow:0 6px 18px rgba(0,0,0,0.18);
+  }
+
+  #tooltip{
+    position:absolute;pointer-events:none;background:rgba(20,20,30,0.88);color:#fff;
+    padding:5px 9px;border-radius:6px;font-size:11.5px;display:none;white-space:nowrap;z-index:20;
+    transform:translate(-50%,-130%);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>교우관계 시각화</h1>
+    <label class="file-btn" for="fileInput">파일 선택 (xlsx / csv)</label>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    <button class="file-btn" id="btnSheetLink" style="background:linear-gradient(120deg,#22a67a,#189470);">🔗 구글시트 연동</button>
+    <button class="file-btn" id="btnDownloadTemplate" style="background:#fff;color:var(--accent);border:1px solid var(--accent);box-shadow:none;">📥 엑셀 양식 다운로드</button>
+    <span id="fileName">불러온 파일 없음</span>
+    <div id="toolbars">
+      <div class="toolbar">
+        <span class="tlabel">Layout</span>
+        <select id="layoutSelect" class="layoutSelect" title="학생들을 화면에 배치하는 방식을 선택하세요">
+          <option value="force" selected>힘 기반 배치 (Force-Directed)</option>
+          <option value="circle">원형 배치 (Circle)</option>
+          <option value="grid">격자 배치 (Grid)</option>
+          <option value="popularity">인기도순 배치 (Popularity Spiral) *</option>
+          <option value="group">무리별 박스 배치 (Group-in-a-Box)</option>
+        </select>
+        <span class="tlabel" id="layoutNote" style="font-style:italic;"></span>
+      </div>
+      <div class="toolbar">
+        <span class="tlabel">이름 크기</span>
+        <input type="range" id="fontSizeRange" min="9" max="24" step="1" value="12">
+      </div>
+      <div class="toolbar">
+        <button id="btnReset">배치 다시 풀기</button>
+        <button id="btnFreeze">고정/재생</button>
+        <button id="btnFit">화면 맞추기</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="sheetPanel" class="card" style="position:absolute; top:60px; left:16px; width:360px; padding:16px 18px; display:none; z-index:40;">
+    <div style="font-weight:800; font-size:13.5px; margin-bottom:8px;">🔗 구글시트 자동 연동</div>
+    <div style="font-size:12px; color:var(--muted); line-height:1.65; margin-bottom:10px;">
+      구글 설문지 응답이 쌓이는 <b>스프레드시트</b> 공유 링크를 붙여넣으세요.<br>
+      스프레드시트 공유 설정이 <b>"링크가 있는 모든 사용자 · 뷰어"</b>로 되어 있어야 합니다. (학생 이름이 들어있으니 이 링크는 다른 사람과 공유하지 마세요.)
+    </div>
+    <input id="sheetUrlInput" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:12.5px; margin-bottom:8px; font-family:inherit;">
+    <div style="display:flex; gap:8px;">
+      <button id="btnSheetConnect" style="flex:1; background:linear-gradient(120deg,var(--accent),var(--accent2)); color:#fff; border:none; padding:8px 0; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">저장하고 불러오기</button>
+      <button id="btnSheetRefresh" style="flex:1; background:#fff; border:1px solid var(--border); padding:8px 0; border-radius:8px; font-size:12.5px; cursor:pointer;" disabled>새로고침</button>
+    </div>
+    <div id="sheetStatusLine" style="font-size:11.5px; color:var(--muted); margin-top:9px; line-height:1.5;"></div>
+  </div>
+  <main>
+    <div id="canvasWrap"><canvas id="cv"></canvas></div>
+
+    <div id="empty">
+      <div class="big">스프레드시트 파일을 불러오세요</div>
+      <div class="small">위 "📥 엑셀 양식 다운로드"로 받은 xlsx 양식(학생명단_관계입력.xlsx)을 작성한 뒤 "파일 선택"으로 불러오거나,<br>구글 설문지로 응답을 받고 있다면 "🔗 구글시트 연동"에 시트 링크를 붙여넣으세요.<br>회차 · 학생 · 선택1~선택5 열이 있는 시트를 인식합니다.</div>
+    </div>
+
+    <div id="insight" class="card">
+      <div class="panelHeader" id="insightHeader">
+        <h3>📊 학급 관계 요약</h3>
+        <button class="panelToggle" id="insightToggle" title="접기/펼치기">▾</button>
+      </div>
+      <div id="insightBody" class="panelBody"></div>
+    </div>
+
+    <div id="legend" class="card">
+      <div class="panelHeader" id="legendHeader">
+        <h3>🗂️ 범례</h3>
+        <button class="panelToggle" id="legendToggle" title="접기/펼치기">▾</button>
+      </div>
+      <div id="legendBody" class="panelBody">
+        <div class="row"><span class="swatch dot"></span> 점 크기·색 = 선택받은 횟수 (많을수록 크고 진하게)</div>
+        <div class="row"><span class="swatch risk"></span> 이번 회차 선택 0회 (주의)</div>
+        <div class="row"><span class="swatch mutual"></span> 서로 선택 (상호 관계)</div>
+        <div class="row"><span class="swatch oneway"></span> 한쪽만 선택 (→ 방향)</div>
+        <div class="row"><span class="swatch ring"></span> 연속 회차 선택 0회 (관찰 필요)</div>
+        <div class="row" style="margin-top:2px;color:#7a8394;">점 클릭: 관계·변화 보기</div>
+      </div>
+    </div>
+
+    <div id="info" class="card">
+      <button class="closeBtn" id="infoClose">✕</button>
+      <div id="infoHeader" style="cursor:move;">
+        <h3 id="infoName"></h3>
+      </div>
+      <div class="stat" id="infoStat"></div>
+      <canvas class="spark" id="sparkCanvas" width="460" height="88"></canvas>
+      <div class="stat" id="infoDelta"></div>
+      <div class="label">이 학생이 선택함 (파란색)</div>
+      <ul id="infoOut"></ul>
+      <div class="label">이 학생을 선택함 (빨간색)</div>
+      <ul id="infoIn"></ul>
+    </div>
+
+    <div id="timeline" class="card" style="display:none;">
+      <button class="iconBtn" id="btnPrev" title="이전 회차">◀</button>
+      <button class="iconBtn" id="btnPlay" title="자동 재생">▶</button>
+      <div id="roundTabs"></div>
+      <button class="iconBtn" id="btnNext" title="다음 회차">▶</button>
+    </div>
+
+    <div id="statusBar"></div>
+    <div id="tooltip"></div>
+  </main>
+</div>
+
+<script>
+/* ==== SheetJS (xlsx) library, bundled for fully offline use ==== */
+__SHEETJS_PLACEHOLDER__
+</script>
+<script>
+(function(){
+  "use strict";
+
+  const fileInput = document.getElementById('fileInput');
+  const fileNameEl = document.getElementById('fileName');
+  const btnDownloadTemplate = document.getElementById('btnDownloadTemplate');
+
+  // ---------- Excel template download ----------
+  // Base64-encoded copy of 학생명단_관계입력.xlsx, embedded so the page works
+  // fully offline with no separate file to lose track of.
+  const TEMPLATE_XLSX_BASE64 = "__TEMPLATE_XLSX_BASE64__";
+  btnDownloadTemplate.addEventListener('click', ()=>{
+    try{
+      const binary = atob(TEMPLATE_XLSX_BASE64);
+      const bytes = new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '학생명단_관계입력.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(url), 2000);
+    }catch(e){
+      alert('양식 파일을 다운로드하는 중 문제가 발생했습니다: ' + e.message);
+    }
+  });
+  const emptyEl = document.getElementById('empty');
+  const insightBody = document.getElementById('insightBody');
+  const infoBox = document.getElementById('info');
+  const statusBar = document.getElementById('statusBar');
+  const tooltip = document.getElementById('tooltip');
+  const canvas = document.getElementById('cv');
+  const ctx = canvas.getContext('2d');
+  const timelineEl = document.getElementById('timeline');
+  const roundTabsEl = document.getElementById('roundTabs');
+
+  // ---------- Global state ----------
+  let masterNodes = new Map();     // name -> {x,y,vx,vy,r,curR,opacity,curOpacity,missing,everZero:Set(roundIdx with 0 indegree)}
+  let rounds = [];                 // [{label, nodeNames:Set, edges:[{a,b,mutual}], inDeg:Map, outDeg:Map, incoming:Map(name->[]), outgoing:Map(name->[]) }]
+  let currentRoundIdx = 0;
+  let globalMaxIn = 1;
+  let selectedNode = null;
+  let dragNode = null, dragging = false, dragMoved = false;
+  let panning = false, panStart = null, panX = 0, panY = 0, zoom = 1;
+  let frozen = false;
+  let playing = false, playTimer = null;
+  let animId = null;
+  let hoveredNode = null;
+  let layoutMode = 'force';   // 'force' | 'circle' | 'grid' | 'popularity' | 'group'
+  let nameFontSize = 12;
+  try{ const savedFont = localStorage.getItem('nameFontSize'); if(savedFont) nameFontSize = Math.max(9, Math.min(24, parseInt(savedFont,10)||12)); }catch(e){}
+  const RADIUS_MIN = 8;
+  const RADIUS_MAX = 58;
+
+  function resizeCanvas(){
+    const wrap = document.getElementById('canvasWrap');
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = wrap.clientWidth * dpr;
+    canvas.height = wrap.clientHeight * dpr;
+    canvas.style.width = wrap.clientWidth + 'px';
+    canvas.style.height = wrap.clientHeight + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', ()=>{ resizeCanvas(); if(rounds.length) computeLayoutTargets(); });
+
+  function showStatus(msg, isWarn){
+    statusBar.textContent = msg;
+    statusBar.style.display = 'block';
+    statusBar.style.maxWidth = isWarn ? '560px' : 'none';
+    statusBar.style.whiteSpace = isWarn ? 'normal' : 'nowrap';
+    statusBar.style.textAlign = 'center';
+    statusBar.style.background = isWarn ? 'rgba(180,60,40,0.94)' : 'rgba(20,20,30,0.82)';
+    clearTimeout(showStatus._t);
+    showStatus._t = setTimeout(()=>{ statusBar.style.display='none'; }, isWarn ? 9000 : 3400);
+  }
+
+  // ---------- Draggable / collapsible floating panels ----------
+  function loadPanelPos(id){
+    try{ const raw = localStorage.getItem('panelPos_'+id); if(raw) return JSON.parse(raw); }catch(e){}
+    return null;
+  }
+  function savePanelPos(id, left, top){
+    try{ localStorage.setItem('panelPos_'+id, JSON.stringify({left,top})); }catch(e){}
+  }
+
+  function makeDraggable(panelEl, handleEl, onDrop){
+    let dragging = false, moved = false, startX, startY, origLeft, origTop;
+    handleEl.addEventListener('mousedown', (e)=>{
+      if(e.target.closest('.panelToggle') || e.target.closest('.closeBtn')) return;
+      dragging = true; moved = false;
+      const parent = panelEl.offsetParent || document.body;
+      const rect = panelEl.getBoundingClientRect();
+      const parentRect = parent.getBoundingClientRect();
+      origLeft = rect.left - parentRect.left;
+      origTop = rect.top - parentRect.top;
+      startX = e.clientX; startY = e.clientY;
+      panelEl.style.left = origLeft+'px';
+      panelEl.style.top = origTop+'px';
+      panelEl.style.right = 'auto';
+      panelEl.style.bottom = 'auto';
+      panelEl.classList.add('dragging');
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', (e)=>{
+      if(!dragging) return;
+      const dx = e.clientX-startX, dy = e.clientY-startY;
+      if(Math.abs(dx)>2 || Math.abs(dy)>2) moved = true;
+      const parent = panelEl.offsetParent || document.body;
+      const maxX = Math.max(0, parent.clientWidth - panelEl.offsetWidth - 4);
+      const maxY = Math.max(0, parent.clientHeight - panelEl.offsetHeight - 4);
+      const nx = Math.max(4, Math.min(maxX, origLeft+dx));
+      const ny = Math.max(4, Math.min(maxY, origTop+dy));
+      panelEl.style.left = nx+'px';
+      panelEl.style.top = ny+'px';
+    });
+    window.addEventListener('mouseup', ()=>{
+      if(!dragging) return;
+      dragging = false;
+      panelEl.classList.remove('dragging');
+      if(moved){
+        savePanelPos(panelEl.id, parseFloat(panelEl.style.left), parseFloat(panelEl.style.top));
+        if(typeof onDrop==='function') onDrop();
+      }
+    });
+  }
+
+  function makeCollapsible(panelEl, toggleEl){
+    let collapsed = false;
+    try{ collapsed = localStorage.getItem('panelCollapsed_'+panelEl.id) === '1'; }catch(e){}
+    function apply(){
+      panelEl.classList.toggle('collapsed', collapsed);
+      toggleEl.textContent = collapsed ? '▸' : '▾';
+      toggleEl.title = collapsed ? '펼치기' : '접기';
+    }
+    apply();
+    toggleEl.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      collapsed = !collapsed;
+      apply();
+      try{ localStorage.setItem('panelCollapsed_'+panelEl.id, collapsed?'1':'0'); }catch(e){}
+      if(rounds.length) computeLayoutTargets();
+    });
+  }
+
+  function restorePanelPos(panelEl){
+    const pos = loadPanelPos(panelEl.id);
+    if(!pos) return;
+    panelEl.style.left = pos.left+'px';
+    panelEl.style.top = pos.top+'px';
+    panelEl.style.right = 'auto';
+    panelEl.style.bottom = 'auto';
+  }
+
+  (function setupFloatingPanels(){
+    const insightEl = document.getElementById('insight');
+    const legendEl = document.getElementById('legend');
+    const infoEl = document.getElementById('info');
+    restorePanelPos(insightEl);
+    restorePanelPos(legendEl);
+    restorePanelPos(infoEl);
+    makeDraggable(insightEl, document.getElementById('insightHeader'), ()=>{ if(rounds.length) computeLayoutTargets(); });
+    makeDraggable(legendEl, document.getElementById('legendHeader'), ()=>{ if(rounds.length) computeLayoutTargets(); });
+    makeDraggable(infoEl, document.getElementById('infoHeader'), ()=>{ if(rounds.length) computeLayoutTargets(); });
+    makeCollapsible(insightEl, document.getElementById('insightToggle'));
+    makeCollapsible(legendEl, document.getElementById('legendToggle'));
+  })();
+
+  // ---------- File parsing ----------
+  fileInput.addEventListener('change', (e)=>{
+    const f = e.target.files[0];
+    if(!f) return;
+    fileNameEl.textContent = f.name;
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      try{
+        const data = new Uint8Array(ev.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        parseWorkbook(wb);
+      }catch(err){
+        console.error(err);
+        showStatus('파일을 읽는 중 오류가 발생했습니다: ' + err.message, true);
+      }
+    };
+    reader.readAsArrayBuffer(f);
+  });
+
+  ['dragover','drop'].forEach(evt=> document.addEventListener(evt, e=>e.preventDefault()));
+  document.addEventListener('drop', e=>{
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f){ fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event('change')); }
+  });
+
+  // ---------- Google Sheet live sync (Google Forms responses) ----------
+  const SHEET_URL_KEY = 'teacherRelSheetUrl';
+  const btnSheetLink = document.getElementById('btnSheetLink');
+  const sheetPanel = document.getElementById('sheetPanel');
+  const sheetUrlInput = document.getElementById('sheetUrlInput');
+  const btnSheetConnect = document.getElementById('btnSheetConnect');
+  const btnSheetRefresh = document.getElementById('btnSheetRefresh');
+  const sheetStatusLine = document.getElementById('sheetStatusLine');
+
+  btnSheetLink.addEventListener('click', ()=>{
+    sheetPanel.style.display = (sheetPanel.style.display==='block') ? 'none' : 'block';
+  });
+
+  function extractSheetCsvUrl(input){
+    input = (input||'').trim();
+    if(!input) return null;
+    if(/\/export\?format=csv/.test(input)) return input;
+    const m = input.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    if(!m) return null;
+    const id = m[1];
+    const gidMatch = input.match(/[?#&]gid=(\d+)/);
+    const gid = gidMatch ? gidMatch[1] : '0';
+    return 'https://docs.google.com/spreadsheets/d/' + id + '/export?format=csv&gid=' + gid;
+  }
+
+  // Google Form response sheets have the full question text as headers, not
+  // the "회차/학생/선택1..." labels the xlsx template uses. This maps the
+  // form's columns onto that same shape, then hands off to parseWorkbook so
+  // all the existing parsing/graph logic is reused unchanged.
+  function buildVirtualWorkbookFromFormCSV(srcWb){
+    const wsName = srcWb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(srcWb.Sheets[wsName], {header:1, defval:''});
+    if(!rows.length) throw new Error('시트가 비어 있습니다.');
+    const header = rows[0].map(h=> String(h==null?'':h).trim());
+
+    const roundIdx = header.findIndex(h=> h.indexOf('회차')!==-1);
+    const nameIdx = header.findIndex(h=> h==='이름' || (h.indexOf('이름')!==-1 && h.indexOf('친구')===-1));
+    const choiceIdx = header.findIndex(h=> h.indexOf('시간 순삭')!==-1);
+
+    if(nameIdx===-1) throw new Error('"이름" 질문 열을 찾을 수 없습니다. 설문지의 질문 제목이 "이름"인지 확인하세요.');
+    if(choiceIdx===-1) throw new Error('"시간 순삭 상" 질문 열을 찾을 수 없습니다. 질문 제목에 "시간 순삭"이 들어있는지 확인하세요.');
+
+    const aoa = [['회차','학생','선택1','선택2','선택3','선택4','선택5']];
+    for(let r=1; r<rows.length; r++){
+      const row = rows[r];
+      if(!row) continue;
+      const name = String(row[nameIdx]==null?'':row[nameIdx]).trim();
+      if(!name) continue;
+      const round = roundIdx>=0 ? (String(row[roundIdx]==null?'':row[roundIdx]).trim() || '1회차') : '1회차';
+      const raw = String(row[choiceIdx]==null?'':row[choiceIdx]).trim();
+      const targets = raw.split(/[,，、\/\n]+/).map(s=>s.trim()).filter(Boolean).slice(0,5);
+      const line = [round, name, ...targets];
+      while(line.length < 7) line.push('');
+      aoa.push(line);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    return {SheetNames:['관계입력'], Sheets:{'관계입력': ws}};
+  }
+
+  async function loadFromSheet(rawUrl, opts){
+    opts = opts || {};
+    const csvUrl = extractSheetCsvUrl(rawUrl);
+    if(!csvUrl){
+      sheetStatusLine.textContent = '올바른 구글 스프레드시트 링크가 아닙니다.';
+      sheetStatusLine.style.color = 'var(--danger)';
+      return;
+    }
+    try{
+      sheetStatusLine.textContent = '불러오는 중...';
+      sheetStatusLine.style.color = 'var(--muted)';
+      const res = await fetch(csvUrl, {cache:'no-store'});
+      if(!res.ok) throw new Error('공유 설정을 "링크가 있는 모든 사용자 · 뷰어"로 바꿔주세요. (HTTP ' + res.status + ')');
+      const text = await res.text();
+      if(/^\s*<(!doctype|html)/i.test(text)) throw new Error('공유 설정을 "링크가 있는 모든 사용자 · 뷰어"로 바꿔주세요.');
+      const srcWb = XLSX.read(text, {type:'string'});
+      const formWb = buildVirtualWorkbookFromFormCSV(srcWb);
+      parseWorkbook(formWb);
+      fileNameEl.textContent = '구글시트 연동됨';
+      const now = new Date().toLocaleTimeString('ko-KR');
+      sheetStatusLine.textContent = '마지막 업데이트: ' + now;
+      sheetStatusLine.style.color = 'var(--muted)';
+      btnSheetRefresh.disabled = false;
+    }catch(err){
+      console.error(err);
+      sheetStatusLine.textContent = '불러오기 실패: ' + err.message;
+      sheetStatusLine.style.color = 'var(--danger)';
+      if(!opts.silent) showStatus('구글시트를 불러오지 못했습니다.', true);
+    }
+  }
+
+  btnSheetConnect.addEventListener('click', ()=>{
+    const url = sheetUrlInput.value.trim();
+    if(!url) return;
+    try{ localStorage.setItem(SHEET_URL_KEY, url); }catch(e){}
+    loadFromSheet(url);
+  });
+  btnSheetRefresh.addEventListener('click', ()=>{
+    const url = sheetUrlInput.value.trim() || (function(){ try{ return localStorage.getItem(SHEET_URL_KEY); }catch(e){ return null; } })();
+    if(url) loadFromSheet(url);
+  });
+
+  (function initSheetLink(){
+    let saved = null;
+    try{ saved = localStorage.getItem(SHEET_URL_KEY); }catch(e){}
+    if(saved){
+      sheetUrlInput.value = saved;
+      btnSheetRefresh.disabled = false;
+      loadFromSheet(saved, {silent:true});
+    }
+  })();
+
+  function normalizeName(v){
+    if(v===undefined || v===null) return '';
+    return String(v).trim();
+  }
+
+  function pickSheet(wb){
+    for(const name of wb.SheetNames){
+      const ws = wb.Sheets[name];
+      const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+      if(rows.length && rows[0].some(c => normalizeName(c) === '학생')){
+        return {name, rows};
+      }
+    }
+    const name = wb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:''});
+    return {name, rows};
+  }
+
+  function roundSortKey(label){
+    const m1 = label.match(/^(\d+)/);
+    if(m1) return {type:'num', val: parseInt(m1[1],10)};
+    const m2 = label.match(/(\d{4})[-.\/](\d{1,2})(?:[-.\/](\d{1,2}))?/);
+    if(m2) return {type:'num', val: parseInt(m2[1],10)*10000 + parseInt(m2[2],10)*100 + (m2[3]?parseInt(m2[3],10):0)};
+    return {type:'str', val: label};
+  }
+
+  function parseWorkbook(wb){
+    const {rows} = pickSheet(wb);
+    if(!rows.length){ showStatus('데이터를 찾을 수 없습니다.', true); return; }
+
+    const header = rows[0].map(normalizeName);
+    let roundCol = header.indexOf('회차');
+    let studentCol = header.indexOf('학생');
+    if(studentCol === -1) studentCol = (roundCol===0 ? 1 : 0);
+    const choiceCols = [];
+    header.forEach((h,i)=>{ if(i!==studentCol && i!==roundCol && /^선택/.test(h)) choiceCols.push(i); });
+    if(choiceCols.length===0){
+      header.forEach((h,i)=>{ if(i!==studentCol && i!==roundCol) choiceCols.push(i); });
+    }
+
+    // group rows by round label (default single round if no round column)
+    const roundMap = new Map(); // label -> array of {name, targets:[]}
+    let firstOrder = [];
+
+    for(let r=1; r<rows.length; r++){
+      const row = rows[r];
+      if(!row) continue;
+      const name = normalizeName(row[studentCol]);
+      if(!name) continue;
+      if(name.indexOf('(예시)') !== -1) continue;
+      let label = roundCol>=0 ? normalizeName(row[roundCol]) : '1회차';
+      if(!label) label = '1회차';
+      if(label.indexOf('(예시)') !== -1) continue;
+      const targets = [];
+      for(const c of choiceCols){
+        const t = normalizeName(row[c]);
+        if(t && t!==name && t.indexOf('(예시)')===-1) targets.push(t);
+      }
+      if(!roundMap.has(label)){ roundMap.set(label, []); firstOrder.push(label); }
+      roundMap.get(label).push({name, targets});
+    }
+
+    if(roundMap.size===0){
+      showStatus('학생 데이터를 찾을 수 없습니다. 양식의 "학생" 열을 확인하세요.', true);
+      return;
+    }
+
+    let labels = [...roundMap.keys()];
+    const allNumeric = labels.every(l => roundSortKey(l).type==='num');
+    if(allNumeric){
+      labels.sort((a,b)=> roundSortKey(a).val - roundSortKey(b).val);
+    } else {
+      labels = firstOrder;
+    }
+
+    // Heuristic: Excel's fill-handle auto-increments trailing numbers in text
+    // ("1회차" dragged down becomes "1회차,2회차,3회차..."). If every round ends
+    // up with exactly one row and there are 3+ rounds, that's almost always this
+    // mistake rather than a real multi-round survey, so warn the teacher.
+    const autofillSuspect = labels.length >= 3 && labels.every(l => roundMap.get(l).length === 1);
+
+    // build per-round structures
+    rounds = labels.map(label=>{
+      const entries = roundMap.get(label);
+      const respondents = new Set();
+      const referenced = new Set();
+      const rawEdges = [];
+      const edgeKeySet = new Set();
+      for(const {name, targets} of entries){
+        respondents.add(name);
+        for(const t of targets){
+          referenced.add(t);
+          const key = name+'|||'+t;
+          if(!edgeKeySet.has(key)){ edgeKeySet.add(key); rawEdges.push({a:name,b:t}); }
+        }
+      }
+      const nodeNames = new Set([...respondents, ...referenced]);
+      const inDeg = new Map(), outDeg = new Map();
+      const incoming = new Map(), outgoing = new Map();
+      nodeNames.forEach(n=>{ inDeg.set(n,0); outDeg.set(n,0); incoming.set(n,[]); outgoing.set(n,[]); });
+      for(const e of rawEdges){
+        outDeg.set(e.a, (outDeg.get(e.a)||0)+1);
+        inDeg.set(e.b, (inDeg.get(e.b)||0)+1);
+        outgoing.get(e.a).push(e.b);
+        incoming.get(e.b).push(e.a);
+      }
+      const pairSeen = new Set();
+      const edges = [];
+      for(const e of rawEdges){
+        const revKey = e.b+'|||'+e.a;
+        const isMutual = edgeKeySet.has(revKey);
+        const pairKey = [e.a,e.b].sort().join('|||');
+        if(isMutual){
+          if(pairSeen.has(pairKey)) continue;
+          pairSeen.add(pairKey);
+          edges.push({a:e.a, b:e.b, mutual:true});
+        } else {
+          edges.push({a:e.a, b:e.b, mutual:false});
+        }
+      }
+      const missing = [...referenced].filter(n=>!respondents.has(n));
+      return {label, nodeNames, edges, inDeg, outDeg, incoming, outgoing, missing: new Set(missing), respondents};
+    });
+
+    // union of all names ever seen, and global respondent set (to know true "missing" students)
+    const allNamesEver = new Set();
+    const everRespondent = new Set();
+    rounds.forEach(rd=>{ rd.nodeNames.forEach(n=>allNamesEver.add(n)); rd.respondents.forEach(n=>everRespondent.add(n)); });
+
+    globalMaxIn = 1;
+    rounds.forEach(rd=> rd.inDeg.forEach(v=> { if(v>globalMaxIn) globalMaxIn = v; }));
+
+    // init / reuse masterNodes
+    const W = canvas.clientWidth || 900, H = canvas.clientHeight || 600;
+    const newMaster = new Map();
+    let i=0;
+    const nameList = [...allNamesEver];
+    for(const name of nameList){
+      const old = masterNodes.get(name);
+      const angle = (i / nameList.length) * Math.PI*2;
+      const rad = Math.min(W,H)*0.40;
+      newMaster.set(name, old || {
+        x: W/2 + Math.cos(angle)*rad + (Math.random()-0.5)*20,
+        y: H/2 + Math.sin(angle)*rad + (Math.random()-0.5)*20,
+        vx:0, vy:0, r:13, curR:13, curOpacity:0,
+      });
+      i++;
+    }
+    masterNodes = newMaster;
+    masterNodes.forEach((n,name)=>{ n.missing = !everRespondent.has(name); });
+
+    emptyEl.style.display = 'none';
+    selectedNode = null;
+    infoBox.style.display = 'none';
+    panX=0; panY=0; zoom=1;
+    currentRoundIdx = rounds.length - 1; // show latest round by default
+
+    buildRoundTabs();
+    applyRound(currentRoundIdx, true);
+
+    const totalEdges = rounds.reduce((s,r)=>s+r.edges.length,0);
+    if(autofillSuspect){
+      showStatus('⚠ 회차가 '+rounds.length+'개로 나뉘었는데 각 회차에 학생이 1명뿐입니다. 엑셀 자동채우기로 "1회차"가 2회차·3회차…로 자동 증가했을 가능성이 높습니다. "회차" 열을 다시 확인해 주세요.', true);
+    } else {
+      showStatus('학생 ' + allNamesEver.size + '명, 회차 ' + rounds.length + '개, 관계 ' + totalEdges + '건을 불러왔습니다.');
+    }
+    resizeCanvas();
+    startSim();
+  }
+
+  function buildRoundTabs(){
+    roundTabsEl.innerHTML = '';
+    rounds.forEach((rd, idx)=>{
+      const btn = document.createElement('button');
+      btn.className = 'tab' + (idx===currentRoundIdx?' active':'');
+      btn.textContent = rd.label;
+      btn.addEventListener('click', ()=>{ stopPlay(); applyRound(idx); });
+      roundTabsEl.appendChild(btn);
+    });
+    timelineEl.style.display = rounds.length ? 'flex' : 'none';
+  }
+
+  function applyRound(idx, immediate){
+    currentRoundIdx = Math.max(0, Math.min(rounds.length-1, idx));
+    [...roundTabsEl.children].forEach((el,i)=> el.classList.toggle('active', i===currentRoundIdx));
+    const rd = rounds[currentRoundIdx];
+
+    masterNodes.forEach((n, name)=>{
+      const active = rd.nodeNames.has(name);
+      n.targetOpacity = active ? 1 : 0;
+      const inD = active ? (rd.inDeg.get(name)||0) : 0;
+      n.targetR = active ? (RADIUS_MIN + (RADIUS_MAX-RADIUS_MIN)*Math.pow(inD/globalMaxIn, 1.5)) : RADIUS_MIN*0.8;
+      if(immediate){ n.curOpacity = n.targetOpacity; n.curR = n.targetR; n.opacity = n.targetOpacity; n.r = n.targetR; }
+    });
+
+    renderInsight();
+    if(selectedNode) renderInfo(selectedNode);
+    computeLayoutTargets();
+  }
+
+  // ---------- Static layout modes (NodeXL-style arrangements) ----------
+  function sortNamesAlpha(names){
+    return [...names].sort((a,b)=> a.localeCompare(b, 'ko'));
+  }
+
+  function layoutCircle(names){
+    const W = canvas.clientWidth||900, H = canvas.clientHeight||600;
+    const cx=W/2, cy=H/2, R = Math.min(W,H)*0.38;
+    const sorted = sortNamesAlpha(names);
+    const n = sorted.length;
+    const pos = new Map();
+    sorted.forEach((name,i)=>{
+      const angle = (i/Math.max(1,n))*Math.PI*2 - Math.PI/2;
+      pos.set(name, {x:cx+Math.cos(angle)*R, y:cy+Math.sin(angle)*R});
+    });
+    return pos;
+  }
+
+  // If the summary/legend cards are still docked at the left edge (i.e. the
+  // teacher hasn't dragged them elsewhere), reserve a left-side gutter equal
+  // to their width so the grid's own rectangle simply never overlaps them,
+  // instead of drawing a full-width grid and then patching collisions after.
+  function getLeftGutter(){
+    const wrapEl = document.getElementById('canvasWrap');
+    if(!wrapEl) return 0;
+    const wrapRect = wrapEl.getBoundingClientRect();
+    let maxRight = 0;
+    ['insight','legend'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(!el) return;
+      if(getComputedStyle(el).display==='none') return;
+      const r = el.getBoundingClientRect();
+      if(r.width===0 || r.height===0) return;
+      if(r.left - wrapRect.left < 40){ // still near the left edge, not dragged away
+        maxRight = Math.max(maxRight, r.right - wrapRect.left);
+      }
+    });
+    return maxRight>0 ? maxRight+24 : 0;
+  }
+
+  function layoutGrid(names){
+    const W = canvas.clientWidth||900, H = canvas.clientHeight||600;
+    const sorted = sortNamesAlpha(names);
+    const n = sorted.length;
+    const pos = new Map();
+    if(n===0) return pos;
+    const gutter = getLeftGutter();
+    const padRight = Math.max(W*0.08, 80);
+    const padLeft = gutter>0 ? Math.min(gutter, W*0.45) : Math.max(W*0.08, 80);
+    const padY = Math.max(H*0.10, 70);
+    const usableW = Math.max(120, W - padLeft - padRight), usableH = Math.max(120, H - padY*2);
+    const cols = Math.max(1, Math.round(Math.sqrt(n * (usableW/usableH))));
+    const rows = Math.ceil(n/cols);
+    const stepX = cols>1 ? usableW/(cols-1) : 0;
+    const stepY = rows>1 ? usableH/(rows-1) : 0;
+    sorted.forEach((name,i)=>{
+      const col = i % cols, row = Math.floor(i/cols);
+      const x = cols>1 ? padLeft+col*stepX : padLeft+usableW/2;
+      const y = rows>1 ? padY+row*stepY : H/2;
+      pos.set(name, {x,y});
+    });
+    return pos;
+  }
+
+  function layoutPopularity(names, rd){
+    const W = canvas.clientWidth||900, H = canvas.clientHeight||600;
+    const cx=W/2, cy=H/2;
+    const sorted = [...names].sort((a,b)=> (rd.inDeg.get(b)||0)-(rd.inDeg.get(a)||0) || a.localeCompare(b,'ko'));
+    const n = sorted.length;
+    const maxR = Math.min(W,H)*0.44;
+    const pos = new Map();
+    const GOLDEN_ANGLE = 2.399963; // radians, phyllotaxis spiral
+    sorted.forEach((name,i)=>{
+      if(n<=1){ pos.set(name,{x:cx,y:cy}); return; }
+      const radius = maxR * Math.sqrt(i/(n-1));
+      const angle = i * GOLDEN_ANGLE;
+      pos.set(name, {x:cx+Math.cos(angle)*radius, y:cy+Math.sin(angle)*radius});
+    });
+    return pos;
+  }
+
+  function layoutGroups(names, rd){
+    const W = canvas.clientWidth||900, H = canvas.clientHeight||600;
+    let groups = computeClusters(rd);
+    groups.sort((a,b)=> b.length-a.length);
+    const gcount = Math.max(1, groups.length);
+    const cols = Math.max(1, Math.ceil(Math.sqrt(gcount)));
+    const rows = Math.ceil(gcount/cols);
+    const boxW = W/cols, boxH = H/rows;
+    const pos = new Map();
+    groups.forEach((group, gi)=>{
+      const col = gi % cols, row = Math.floor(gi/cols);
+      const bcx = boxW*(col+0.5), bcy = boxH*(row+0.5);
+      const br = Math.min(boxW,boxH)*0.34;
+      const sortedGroup = sortNamesAlpha(group);
+      const m = sortedGroup.length;
+      sortedGroup.forEach((name,i)=>{
+        if(m===1){ pos.set(name, {x:bcx,y:bcy}); return; }
+        const angle = (i/m)*Math.PI*2 - Math.PI/2;
+        pos.set(name, {x:bcx+Math.cos(angle)*br, y:bcy+Math.sin(angle)*br});
+      });
+    });
+    return pos;
+  }
+
+  // Nudge any computed position out from under the floating summary/legend/
+  // timeline cards, using their real measured rectangles (so it adapts
+  // automatically to however tall those cards get with more students/chips)
+  // rather than guessing fixed pixel margins.
+  function keepClearOfPanels(posMap){
+    const wrapRect = document.getElementById('canvasWrap').getBoundingClientRect();
+    const panelIds = ['insight','legend','timeline'];
+    const rects = panelIds.map(id=>{
+      const el = document.getElementById(id);
+      if(!el || el.style.display==='none' || getComputedStyle(el).display==='none') return null;
+      const r = el.getBoundingClientRect();
+      if(r.width===0 || r.height===0) return null;
+      return { left:r.left-wrapRect.left, right:r.right-wrapRect.left, top:r.top-wrapRect.top, bottom:r.bottom-wrapRect.top };
+    }).filter(Boolean);
+    if(!rects.length) return posMap;
+    const W = canvas.clientWidth||900, H = canvas.clientHeight||600;
+    posMap.forEach((p,name)=>{
+      const n = masterNodes.get(name);
+      const rad = (n ? n.r : 20) + 12;
+      const radTop = rad + 26; // extra room for the name label drawn above the node
+      rects.forEach(rect=>{
+        const L=rect.left-rad, R=rect.right+rad, T=rect.top-radTop, B=rect.bottom+rad;
+        if(p.x>L && p.x<R && p.y>T && p.y<B){
+          const distL=p.x-L, distR=R-p.x, distT=p.y-T, distB=B-p.y;
+          const minD = Math.min(distL,distR,distT,distB);
+          if(minD===distL) p.x = L;
+          else if(minD===distR) p.x = R;
+          else if(minD===distT) p.y = T;
+          else p.y = B;
+        }
+      });
+      // never push a node off the visible canvas while dodging a panel
+      // (extra top margin so the name label drawn above the node isn't clipped)
+      p.x = Math.max(rad, Math.min(W-rad, p.x));
+      p.y = Math.max(rad+28, Math.min(H-rad-6, p.y));
+    });
+    return posMap;
+  }
+
+  function computeLayoutTargets(){
+    const rd = rounds[currentRoundIdx];
+    if(!rd) return;
+    if(layoutMode === 'force'){
+      masterNodes.forEach(n=>{ n.tx = undefined; n.ty = undefined; });
+      return;
+    }
+    let posMap;
+    if(layoutMode==='circle') posMap = layoutCircle(rd.nodeNames);
+    else if(layoutMode==='grid') posMap = layoutGrid(rd.nodeNames);
+    else if(layoutMode==='popularity') posMap = layoutPopularity(rd.nodeNames, rd);
+    else if(layoutMode==='group') posMap = layoutGroups(rd.nodeNames, rd);
+    else return;
+    keepClearOfPanels(posMap);
+    posMap.forEach((p,name)=>{
+      const n = masterNodes.get(name);
+      if(n){ n.tx = p.x; n.ty = p.y; }
+    });
+  }
+
+  // ---------- Insight computation ----------
+  function computeIsolated(rd){
+    const list = [];
+    rd.respondents.forEach(n=>{ if((rd.inDeg.get(n)||0)===0) list.push(n); });
+    return list;
+  }
+  function computeChronicIsolated(){
+    // isolated in current round AND previous round
+    if(currentRoundIdx===0) return [];
+    const cur = rounds[currentRoundIdx], prev = rounds[currentRoundIdx-1];
+    const curIso = new Set(computeIsolated(cur));
+    const prevIso = new Set(computeIsolated(prev));
+    return [...curIso].filter(n=> prevIso.has(n));
+  }
+  function computeClusters(rd){
+    // union-find over active edges (undirected)
+    const parent = new Map();
+    function find(x){ while(parent.get(x)!==x){ parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; }
+    function union(a,b){ const ra=find(a), rb=find(b); if(ra!==rb) parent.set(ra, rb); }
+    rd.nodeNames.forEach(n=> parent.set(n,n));
+    rd.edges.forEach(e=>{ union(e.a, e.b); });
+    const groups = new Map();
+    rd.nodeNames.forEach(n=>{
+      const root = find(n);
+      if(!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(n);
+    });
+    return [...groups.values()];
+  }
+
+  function renderInsight(){
+    const rd = rounds[currentRoundIdx];
+    const n = rd.nodeNames.size;
+    const density = n>1 ? (rd.edges.reduce((s,e)=>s+(e.mutual?2:1),0) / (n*(n-1)) * 100) : 0;
+    const totalPairs = rd.edges.length;
+    const mutualPairs = rd.edges.filter(e=>e.mutual).length;
+    const mutualRatio = totalPairs ? (mutualPairs/totalPairs*100) : 0;
+    const isolated = computeIsolated(rd);
+    const chronic = computeChronicIsolated();
+    const clusters = computeClusters(rd).filter(g=>g.length>=2);
+    const popular = [...rd.inDeg.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).filter(x=>x[1]>0);
+
+    let html = '';
+    html += '<div class="stat-row"><span>학생 수</span><b>'+n+'명</b></div>';
+    html += '<div class="stat-row"><span>관계 수</span><b>'+rd.edges.length+'건</b></div>';
+    html += '<div class="stat-row"><span>상호관계 비율</span><b>'+mutualRatio.toFixed(0)+'%</b></div>';
+    html += '<div class="stat-row"><span>학급 밀도</span><b>'+density.toFixed(0)+'%</b></div>';
+    html += '<div class="stat-row"><span>친구 무리 수</span><b>'+clusters.length+'개</b></div>';
+
+    if(popular.length){
+      html += '<div class="divider"></div>';
+      html += '<div class="muted-small" style="font-weight:700;color:#3b6fd6;margin-bottom:3px;">인기 상위</div>';
+      popular.forEach(([name,c])=>{ html += '<span class="chip" style="background:#eaf0ff;color:#3b6fd6;">'+name+' · '+c+'</span>'; });
+    }
+
+    if(isolated.length){
+      html += '<div class="divider"></div>';
+      html += '<div class="warnTitle">⚠ 이번 회차 선택 0회 ('+isolated.length+'명)</div>';
+      isolated.forEach(name=>{ html += '<span class="chip watch">'+name+'</span>'; });
+    }
+
+    if(chronic.length){
+      html += '<div class="divider"></div>';
+      html += '<div class="warnTitle">🔴 연속 회차 선택 0회 - 관찰 필요 ('+chronic.length+'명)</div>';
+      chronic.forEach(name=>{ html += '<span class="chip">'+name+'</span>'; });
+    }
+
+    if(rd.missing.size){
+      html += '<div class="divider"></div>';
+      html += '<div class="warnTitle" style="color:#a76a12;">✏ 명단에 없는데 선택된 학생 ('+rd.missing.size+'명)</div>';
+      html += '<div class="muted-small">';
+      [...rd.missing].forEach(name=>{ html += '<span class="chip watch">'+name+'</span>'; });
+      html += '</div><div class="muted-small" style="margin-top:4px;">"학생" 열 철자를 확인하거나 명단에 추가하세요.</div>';
+    }
+
+    insightBody.innerHTML = html;
+  }
+
+  // ---------- Force simulation ----------
+  function startSim(){
+    if(animId) cancelAnimationFrame(animId);
+    frozen = false;
+    tick();
+  }
+
+  function tick(){
+    if(!frozen) step();
+    tweenVisuals();
+    draw();
+    animId = requestAnimationFrame(tick);
+  }
+
+  function tweenVisuals(){
+    const EASE = 0.12;
+    masterNodes.forEach(n=>{
+      if(n.targetOpacity===undefined) return;
+      n.curOpacity += (n.targetOpacity - n.curOpacity) * EASE;
+      n.curR += (n.targetR - n.curR) * EASE;
+      n.opacity = n.curOpacity;
+      n.r = n.curR;
+    });
+  }
+
+  function step(){
+    const rd = rounds[currentRoundIdx];
+    if(!rd) return;
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const cx = W/2, cy = H/2;
+
+    const active = [...rd.nodeNames].map(name=>({name, n:masterNodes.get(name)})).filter(o=>o.n);
+
+    if(layoutMode === 'force'){
+      const REPULSION = 9000;
+      const SPRING_K = 0.02;
+      const CENTER_K_BASE = 0.010;
+      const DAMPING = 0.86;
+
+      active.forEach(o=>{ o.n.fx=0; o.n.fy=0; });
+
+      // repulsion, scaled by combined node size so bigger (more popular) circles
+      // push their neighbors away harder and never end up hidden underneath one another
+      for(let i=0;i<active.length;i++){
+        const a = active[i].n;
+        for(let j=i+1;j<active.length;j++){
+          const b = active[j].n;
+          let dx=a.x-b.x, dy=a.y-b.y;
+          let d2=dx*dx+dy*dy;
+          if(d2<0.01){ dx=(Math.random()-0.5); dy=(Math.random()-0.5); d2=1; }
+          const d=Math.sqrt(d2);
+          const sizeFactor = 1 + (a.r+b.r)/40;
+          const force=(REPULSION*sizeFactor)/d2;
+          const fx=(dx/d)*force, fy=(dy/d)*force;
+          a.fx+=fx; a.fy+=fy; b.fx-=fx; b.fy-=fy;
+        }
+      }
+      // springs: ideal edge length grows with the pair's radii so large popular
+      // nodes keep breathing room around them instead of clumping together
+      for(const e of rd.edges){
+        const a = masterNodes.get(e.a), b = masterNodes.get(e.b);
+        if(!a||!b) continue;
+        let dx=b.x-a.x, dy=b.y-a.y;
+        let d=Math.sqrt(dx*dx+dy*dy)||0.01;
+        const springLen = 110 + (a.r+b.r)*0.9;
+        const diff=(d-springLen)*SPRING_K;
+        const fx=(dx/d)*diff, fy=(dy/d)*diff;
+        a.fx+=fx; a.fy+=fy; b.fx-=fx; b.fy-=fy;
+      }
+      // centering: popular (highly-selected) students are pulled toward the
+      // middle more strongly, so the class's social "core" naturally clusters
+      // in the center while rarely-picked students drift to the outer edge
+      for(const o of active){
+        const n = o.n;
+        const popularity = Math.max(0, Math.min(1, (n.r-RADIUS_MIN)/(RADIUS_MAX-RADIUS_MIN)));
+        const centerK = CENTER_K_BASE * (0.15 + 1.5*popularity);
+        n.fx += (cx-n.x)*centerK;
+        n.fy += (cy-n.y)*centerK;
+        if(n===dragNode){ n.vx=0; n.vy=0; continue; }
+        n.vx=(n.vx+n.fx)*DAMPING;
+        n.vy=(n.vy+n.fy)*DAMPING;
+        n.x+=n.vx; n.y+=n.vy;
+      }
+    } else {
+      // static layout modes (circle/grid/popularity/group): ease each node
+      // toward its precomputed target position (instead of running physics),
+      // but keep a small perpetual per-node drift so the whole graph still
+      // feels alive rather than snapping into a frozen technical diagram —
+      // each node quietly floats in a small orbit around its assigned spot.
+      const EASE = 0.09;
+      const t = performance.now() / 1000;
+      for(const o of active){
+        const n = o.n;
+        if(n===dragNode){ n.vx=0; n.vy=0; continue; }
+        if(n.tx===undefined){ n.tx=cx; n.ty=cy; }
+        if(n.jphase===undefined){
+          n.jphase = Math.random()*Math.PI*2;
+          n.jphase2 = Math.random()*Math.PI*2;
+          n.jspeed = 0.35 + Math.random()*0.35;
+          n.jamp = 4 + Math.random()*4;
+        }
+        const jx = Math.cos(t*n.jspeed + n.jphase) * n.jamp;
+        const jy = Math.sin(t*n.jspeed*0.85 + n.jphase2) * n.jamp;
+        n.x += (n.tx+jx-n.x)*EASE;
+        n.y += (n.ty+jy-n.y)*EASE;
+        n.vx=0; n.vy=0;
+      }
+    }
+
+    // collision resolution: directly separate any circles left overlapping,
+    // in every layout mode, so nodes never visually merge or hide each other
+    for(let pass=0; pass<3; pass++){
+      for(let i=0;i<active.length;i++){
+        const a = active[i].n;
+        if(a===dragNode) continue;
+        for(let j=i+1;j<active.length;j++){
+          const b = active[j].n;
+          if(b===dragNode) continue;
+          let dx=b.x-a.x, dy=b.y-a.y;
+          let d = Math.sqrt(dx*dx+dy*dy);
+          const minDist = a.r + b.r + 14;
+          if(d < minDist){
+            if(d<0.01){ dx=(Math.random()-0.5); dy=(Math.random()-0.5); d=0.01; }
+            const overlap = (minDist - d) / 2;
+            const ux=dx/d, uy=dy/d;
+            a.x -= ux*overlap; a.y -= uy*overlap;
+            b.x += ux*overlap; b.y += uy*overlap;
+          }
+        }
+      }
+    }
+
+    // keep every node (in every layout mode, including force-directed) fully
+    // on screen — a low-popularity node's weak centering force previously let
+    // it drift past the top edge, taking its name label out of view with it.
+    // The extra top margin reserves room for that label, which is drawn
+    // above the node.
+    for(const o of active){
+      const n = o.n;
+      if(n===dragNode) continue;
+      const nx = Math.max(n.r+4, Math.min(W-n.r-4, n.x));
+      const ny = Math.max(n.r+28, Math.min(H-n.r-6, n.y));
+      if(nx!==n.x) n.vx = 0;
+      if(ny!==n.y) n.vy = 0;
+      n.x = nx; n.y = ny;
+    }
+  }
+
+  function toWorld(sx,sy){ return [ (sx-panX)/zoom, (sy-panY)/zoom ]; }
+
+  function popularColor(t){
+    // t in [0,1] -> from soft slate-blue to vivid indigo/magenta
+    t = Math.max(0, Math.min(1,t));
+    const c1 = [148,168,235], c2 = [79,95,224], c3 = [124,58,237];
+    let r,g,b;
+    if(t<0.5){
+      const k=t/0.5;
+      r=c1[0]+(c2[0]-c1[0])*k; g=c1[1]+(c2[1]-c1[1])*k; b=c1[2]+(c2[2]-c1[2])*k;
+    } else {
+      const k=(t-0.5)/0.5;
+      r=c2[0]+(c3[0]-c2[0])*k; g=c2[1]+(c3[1]-c2[1])*k; b=c2[2]+(c3[2]-c2[2])*k;
+    }
+    return 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')';
+  }
+
+  function draw(){
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    ctx.clearRect(0,0,W,H);
+    const rd = rounds[currentRoundIdx];
+    if(!rd) return;
+
+    ctx.save();
+    ctx.translate(panX, panY);
+    ctx.scale(zoom, zoom);
+
+    // cluster halos
+    const clusters = computeClusters(rd).filter(g=>g.length>=2);
+    clusters.forEach((group, idx)=>{
+      const pts = group.map(n=>masterNodes.get(n)).filter(Boolean);
+      if(!pts.length) return;
+      let cx=0, cy=0;
+      pts.forEach(p=>{ cx+=p.x; cy+=p.y; });
+      cx/=pts.length; cy/=pts.length;
+      let maxD = 40;
+      pts.forEach(p=>{ const d=Math.hypot(p.x-cx,p.y-cy)+p.r+34; if(d>maxD) maxD=d; });
+      const hue = (idx*137.508) % 360;
+      const grad = ctx.createRadialGradient(cx,cy,0,cx,cy,maxD);
+      grad.addColorStop(0, 'hsla('+hue+',70%,60%,0.10)');
+      grad.addColorStop(1, 'hsla('+hue+',70%,60%,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx,cy,maxD,0,Math.PI*2);
+      ctx.fill();
+    });
+
+    const highlightActive = !!selectedNode;
+    const outSet = new Set(), inSet = new Set();
+    if(selectedNode){
+      rd.edges.forEach(e=>{
+        if(e.a===selectedNode) outSet.add(e.b);
+        if(e.b===selectedNode) inSet.add(e.a);
+      });
+    }
+
+    // edges
+    for(const e of rd.edges){
+      const a = masterNodes.get(e.a), b = masterNodes.get(e.b);
+      if(!a||!b || a.opacity<0.03 || b.opacity<0.03) continue;
+      let alpha = Math.min(a.opacity,b.opacity);
+      let color = e.mutual ? '#22a67a' : '#a4abb8';
+      let lw = e.mutual ? 2.2 : 1.4;
+      if(highlightActive){
+        const involved = (e.a===selectedNode || e.b===selectedNode);
+        if(!involved){ alpha *= 0.07; }
+        else {
+          color = (e.a===selectedNode) ? '#3b6fd6' : '#e0554a';
+          lw = 2.4;
+        }
+      }
+      drawEdge(a,b,color,lw,alpha,e.mutual);
+    }
+
+    // nodes
+    const chronicSet = new Set(computeChronicIsolated());
+    rd.nodeNames.forEach(name=>{
+      const n = masterNodes.get(name);
+      if(!n || n.opacity<0.03) return;
+      let alpha = n.opacity;
+      if(highlightActive){
+        const involved = (name===selectedNode) || outSet.has(name) || inSet.has(name);
+        if(!involved) alpha *= 0.16;
+      }
+      ctx.globalAlpha = alpha;
+
+      if(hoveredNode===name && !dragging){
+        ctx.shadowColor = 'rgba(79,95,224,0.5)'; ctx.shadowBlur = 18;
+      } else {
+        ctx.shadowColor = 'rgba(30,40,80,0.18)'; ctx.shadowBlur = 6;
+      }
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI*2);
+      const inD = rd.inDeg.get(name) || 0;
+      const atRisk = rd.respondents.has(name) && inD===0;
+      let fill = atRisk ? '#e2584c' : popularColor(inD/globalMaxIn);
+      if(selectedNode === name) fill = '#2b3fae';
+      else if(highlightActive && outSet.has(name)) fill = '#3b6fd6';
+      else if(highlightActive && inSet.has(name)) fill = '#e0554a';
+      else if(n.missing) fill = '#c8ccd4';
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      if(n.missing){
+        ctx.setLineDash([3,3]); ctx.strokeStyle = '#8a8f99'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+      } else if(chronicSet.has(name)){
+        const pulse = 2 + Math.sin(Date.now()/260)*1.2;
+        ctx.setLineDash([4,3]); ctx.strokeStyle = '#e0554a'; ctx.lineWidth = 2+pulse*0.3; ctx.stroke(); ctx.setLineDash([]);
+      }
+
+      ctx.font = (name===selectedNode ? '700 ' : '600 ') + nameFontSize + 'px "Pretendard","Malgun Gothic",sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.fillText(name, n.x, n.y - n.r - (6 + Math.max(0, nameFontSize-12)*0.4));
+      ctx.globalAlpha = 1;
+    });
+
+    ctx.restore();
+  }
+
+  function drawEdge(a,b,color,lw,alpha,mutual){
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    const dx=b.x-a.x, dy=b.y-a.y;
+    const dist=Math.sqrt(dx*dx+dy*dy)||1;
+    const ux=dx/dist, uy=dy/dist;
+    // slight curve for visual elegance
+    const mx = (a.x+b.x)/2 - uy*dist*0.06;
+    const my = (a.y+b.y)/2 + ux*dist*0.06;
+    const sx=a.x+ux*a.r, sy=a.y+uy*a.r;
+    const ex=b.x-ux*b.r, ey=b.y-uy*b.r;
+    ctx.beginPath();
+    ctx.moveTo(sx,sy);
+    ctx.quadraticCurveTo(mx,my,ex,ey);
+    ctx.stroke();
+    if(!mutual){
+      const headLen=8;
+      const angle=Math.atan2(ey-my, ex-mx);
+      ctx.beginPath();
+      ctx.moveTo(ex,ey);
+      ctx.lineTo(ex-headLen*Math.cos(angle-Math.PI/6), ey-headLen*Math.sin(angle-Math.PI/6));
+      ctx.lineTo(ex-headLen*Math.cos(angle+Math.PI/6), ey-headLen*Math.sin(angle+Math.PI/6));
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Interaction ----------
+  function nodeAt(sx, sy){
+    const [wx, wy] = toWorld(sx, sy);
+    const rd = rounds[currentRoundIdx];
+    if(!rd) return null;
+    const names = [...rd.nodeNames];
+    for(let i=names.length-1;i>=0;i--){
+      const n = masterNodes.get(names[i]);
+      if(!n || n.opacity<0.2) continue;
+      const dx=wx-n.x, dy=wy-n.y;
+      if(dx*dx+dy*dy <= (n.r+4)*(n.r+4)) return names[i];
+    }
+    return null;
+  }
+
+  canvas.addEventListener('mousedown', (e)=>{
+    const rect = canvas.getBoundingClientRect();
+    const sx=e.clientX-rect.left, sy=e.clientY-rect.top;
+    const name = nodeAt(sx,sy);
+    dragMoved = false;
+    if(name){
+      dragNode = masterNodes.get(name); dragNode._name = name;
+      dragging = true; canvas.classList.add('dragging');
+      stopPlay();
+    } else {
+      panning = true; panStart = {x:e.clientX-panX, y:e.clientY-panY};
+      canvas.classList.add('dragging');
+    }
+  });
+
+  window.addEventListener('mousemove', (e)=>{
+    const rect = canvas.getBoundingClientRect();
+    const sx=e.clientX-rect.left, sy=e.clientY-rect.top;
+    if(dragging && dragNode){
+      dragMoved = true;
+      const [wx,wy]=toWorld(sx,sy);
+      dragNode.x=wx; dragNode.y=wy; dragNode.vx=0; dragNode.vy=0;
+      tooltip.style.display='none';
+    } else if(panning){
+      panX = e.clientX-panStart.x; panY = e.clientY-panStart.y;
+      tooltip.style.display='none';
+    } else {
+      const name = nodeAt(sx,sy);
+      hoveredNode = name;
+      if(name){
+        const rd = rounds[currentRoundIdx];
+        tooltip.style.display='block';
+        tooltip.style.left = sx+'px'; tooltip.style.top = sy+'px';
+        tooltip.textContent = name + ' · 선택받음 ' + (rd.inDeg.get(name)||0) + '회';
+        canvas.style.cursor='pointer';
+      } else {
+        tooltip.style.display='none';
+        canvas.style.cursor='grab';
+      }
+    }
+  });
+
+  window.addEventListener('mouseup', (e)=>{
+    if(dragging && dragNode && !dragMoved){
+      selectNode(dragNode._name);
+    } else if(panning && !dragMoved){
+      const rect = canvas.getBoundingClientRect();
+      const sx=e.clientX-rect.left, sy=e.clientY-rect.top;
+      if(!nodeAt(sx,sy)) selectNode(null);
+    }
+    dragging=false; dragNode=null; panning=false;
+    canvas.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('wheel', (e)=>{
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const sx=e.clientX-rect.left, sy=e.clientY-rect.top;
+    const [wx,wy]=toWorld(sx,sy);
+    const delta = e.deltaY<0 ? 1.08 : 0.92;
+    zoom = Math.min(3, Math.max(0.3, zoom*delta));
+    panX = sx-wx*zoom; panY = sy-wy*zoom;
+  }, {passive:false});
+
+  function fmtDelta(cur, prev){
+    const d = cur-prev;
+    if(d>0) return '<span class="delta up">▲'+d+'</span>';
+    if(d<0) return '<span class="delta down">▼'+Math.abs(d)+'</span>';
+    return '<span class="delta flat">-</span>';
+  }
+
+  function drawSparkline(name){
+    const cv = document.getElementById('sparkCanvas');
+    const sctx = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth || 220, h = 44;
+    cv.width = w*dpr; cv.height = h*dpr;
+    sctx.setTransform(dpr,0,0,dpr,0,0);
+    sctx.clearRect(0,0,w,h);
+    const vals = rounds.map(rd=> rd.nodeNames.has(name) ? (rd.inDeg.get(name)||0) : 0);
+    const maxV = Math.max(1, ...vals);
+    const stepX = rounds.length>1 ? w/(rounds.length-1) : w;
+    sctx.beginPath();
+    vals.forEach((v,i)=>{
+      const x = rounds.length>1 ? i*stepX : w/2;
+      const y = h-6 - (v/maxV)*(h-14);
+      if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
+    });
+    sctx.strokeStyle = '#4f5fe0'; sctx.lineWidth = 2; sctx.stroke();
+    vals.forEach((v,i)=>{
+      const x = rounds.length>1 ? i*stepX : w/2;
+      const y = h-6 - (v/maxV)*(h-14);
+      sctx.beginPath();
+      sctx.arc(x,y, i===currentRoundIdx?4:2.6, 0, Math.PI*2);
+      sctx.fillStyle = i===currentRoundIdx ? '#7c3aed' : '#a9b3f5';
+      sctx.fill();
+    });
+  }
+
+  function selectNode(name){
+    selectedNode = name;
+    if(!name){ infoBox.style.display='none'; return; }
+    renderInfo(name);
+  }
+
+  function renderInfo(name){
+    const rd = rounds[currentRoundIdx];
+    if(!rd.nodeNames.has(name)){ return; }
+    infoBox.style.display = 'block';
+    const chronic = new Set(computeChronicIsolated());
+    document.getElementById('infoName').innerHTML = name +
+      (masterNodes.get(name).missing ? ' <span class="badge watch">설문 미응답</span>' : '') +
+      (chronic.has(name) ? ' <span class="badge watch">연속 관찰 필요</span>' : '');
+    document.getElementById('infoStat').textContent =
+      '['+rd.label+'] 선택받음 ' + (rd.inDeg.get(name)||0) + '회 · 선택함 ' + (rd.outDeg.get(name)||0) + '회';
+
+    drawSparkline(name);
+
+    const deltaEl = document.getElementById('infoDelta');
+    const inUl = document.getElementById('infoIn');
+    const outUl = document.getElementById('infoOut');
+    const curIn = new Set(rd.incoming.get(name)||[]);
+    const curOut = new Set(rd.outgoing.get(name)||[]);
+
+    if(currentRoundIdx>0){
+      const prd = rounds[currentRoundIdx-1];
+      const prevInCount = prd.nodeNames.has(name) ? (prd.inDeg.get(name)||0) : 0;
+      const prevOutCount = prd.nodeNames.has(name) ? (prd.outDeg.get(name)||0) : 0;
+      deltaEl.innerHTML = '지난 회차 대비 선택받음 ' + fmtDelta(rd.inDeg.get(name)||0, prevInCount) +
+        ' · 선택함 ' + fmtDelta(rd.outDeg.get(name)||0, prevOutCount);
+      const prevIn = new Set(prd.incoming.get(name)||[]);
+      const prevOut = new Set(prd.outgoing.get(name)||[]);
+      outUl.innerHTML = '';
+      [...curOut].forEach(t=>{ const li=document.createElement('li'); if(!prevOut.has(t)){li.className='add'; li.textContent='+ '+t;} else {li.textContent=t;} outUl.appendChild(li); });
+      [...prevOut].filter(t=>!curOut.has(t)).forEach(t=>{ const li=document.createElement('li'); li.className='remove'; li.textContent=t; outUl.appendChild(li); });
+      inUl.innerHTML = '';
+      [...curIn].forEach(t=>{ const li=document.createElement('li'); if(!prevIn.has(t)){li.className='add'; li.textContent='+ '+t;} else {li.textContent=t;} inUl.appendChild(li); });
+      [...prevIn].filter(t=>!curIn.has(t)).forEach(t=>{ const li=document.createElement('li'); li.className='remove'; li.textContent=t; inUl.appendChild(li); });
+    } else {
+      deltaEl.textContent = '첫 회차 기록입니다 (이전 회차 없음)';
+      outUl.innerHTML=''; curOut.forEach(t=>{ const li=document.createElement('li'); li.textContent=t; outUl.appendChild(li); });
+      inUl.innerHTML=''; curIn.forEach(t=>{ const li=document.createElement('li'); li.textContent=t; inUl.appendChild(li); });
+    }
+    if(!outUl.children.length) outUl.innerHTML = '<li style="color:#b7bcc4;">없음</li>';
+    if(!inUl.children.length) inUl.innerHTML = '<li style="color:#b7bcc4;">없음</li>';
+  }
+
+  document.getElementById('infoClose').addEventListener('click', ()=> selectNode(null));
+
+  document.getElementById('btnReset').addEventListener('click', ()=>{
+    if(!rounds.length) return;
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const rd = rounds[currentRoundIdx];
+    const names = [...rd.nodeNames];
+    if(layoutMode === 'force'){
+      names.forEach((name,i)=>{
+        const n = masterNodes.get(name);
+        const angle = (i/names.length)*Math.PI*2;
+        const rad = Math.min(W,H)*0.40;
+        n.x = W/2 + Math.cos(angle)*rad + (Math.random()-0.5)*20;
+        n.y = H/2 + Math.sin(angle)*rad + (Math.random()-0.5)*20;
+        n.vx=0; n.vy=0;
+      });
+    } else {
+      computeLayoutTargets();
+    }
+    panX=0; panY=0; zoom=1;
+    frozen = false;
+  });
+
+  const LAYOUT_NAMES = {
+    force: '힘 기반 배치',
+    circle: '원형 배치',
+    grid: '격자 배치',
+    popularity: '인기도순 배치',
+    group: '무리별 박스 배치'
+  };
+  const layoutSelect = document.getElementById('layoutSelect');
+  const layoutNoteEl = document.getElementById('layoutNote');
+  function updateLayoutNote(){
+    layoutNoteEl.textContent = layoutMode==='popularity' ? '* NodeXL에 없는 자체 배치 방식' : '';
+  }
+  updateLayoutNote();
+  layoutSelect.addEventListener('change', ()=>{
+    layoutMode = layoutSelect.value;
+    updateLayoutNote();
+    frozen = false;
+    computeLayoutTargets();
+    showStatus('Layout: ' + LAYOUT_NAMES[layoutMode]);
+  });
+
+  const fontSizeRange = document.getElementById('fontSizeRange');
+  fontSizeRange.value = nameFontSize;
+  fontSizeRange.addEventListener('input', ()=>{
+    nameFontSize = parseInt(fontSizeRange.value, 10) || 12;
+    try{ localStorage.setItem('nameFontSize', String(nameFontSize)); }catch(e){}
+  });
+
+  document.getElementById('btnFreeze').addEventListener('click', ()=>{
+    frozen = !frozen;
+    showStatus(frozen ? '배치를 고정했습니다.' : '배치를 다시 움직입니다.');
+  });
+
+  document.getElementById('btnFit').addEventListener('click', ()=>{
+    const rd = rounds[currentRoundIdx];
+    if(!rd || !rd.nodeNames.size) return;
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    rd.nodeNames.forEach(name=>{
+      const n = masterNodes.get(name);
+      minX=Math.min(minX,n.x-n.r); maxX=Math.max(maxX,n.x+n.r);
+      minY=Math.min(minY,n.y-n.r); maxY=Math.max(maxY,n.y+n.r);
+    });
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const gw=maxX-minX||1, gh=maxY-minY||1;
+    const scale = Math.min((W-80)/gw, (H-80)/gh, 2.5);
+    zoom = Math.max(0.2, scale);
+    panX = W/2 - ((minX+maxX)/2)*zoom;
+    panY = H/2 - ((minY+maxY)/2)*zoom;
+  });
+
+  document.getElementById('btnPrev').addEventListener('click', ()=>{ stopPlay(); applyRound(currentRoundIdx-1); });
+  document.getElementById('btnNext').addEventListener('click', ()=>{ stopPlay(); applyRound(currentRoundIdx+1); });
+  document.getElementById('btnPlay').addEventListener('click', togglePlay);
+
+  function togglePlay(){
+    if(playing){ stopPlay(); return; }
+    if(rounds.length<2) return;
+    playing = true;
+    document.getElementById('btnPlay').classList.add('playing');
+    document.getElementById('btnPlay').textContent = '❚❚';
+    playTimer = setInterval(()=>{
+      let next = currentRoundIdx+1;
+      if(next>=rounds.length) next = 0;
+      applyRound(next);
+    }, 2200);
+  }
+  function stopPlay(){
+    playing = false;
+    document.getElementById('btnPlay').classList.remove('playing');
+    document.getElementById('btnPlay').textContent = '▶';
+    if(playTimer){ clearInterval(playTimer); playTimer=null; }
+  }
+
+  resizeCanvas();
+  draw();
+})();
+</script>
+</body>
+</html>
